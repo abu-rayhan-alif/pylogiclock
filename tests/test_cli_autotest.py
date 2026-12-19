@@ -41,30 +41,29 @@ def test_autotest_reports_pass_fail_counts() -> None:
     assert "fail:" in out
 
 
-def test_autotest_generate_pytest_file() -> None:
+def test_autotest_generate_pytest_file(tmp_path: Path) -> None:
     fx = _fixture_dir()
     runner = CliRunner()
-    with runner.isolated_filesystem():
-        out = Path("generated_autotest.py")
-        result = runner.invoke(
-            app,
-            [
-                "autotest",
-                "--rule",
-                str(fx / "demo_rule.json"),
-                "--module",
-                str(fx / "demo_target.py"),
-                "--function",
-                "apply_discount",
-                "--trusted-code",
-                "--generate-pytest",
-                str(out),
-            ],
-        )
-        assert result.exit_code == 0, result.output
-        assert out.exists()
-        text = out.read_text(encoding="utf-8")
-        assert "def test_generated_scenarios" in text
+    out = tmp_path / "generated_autotest.py"
+    result = runner.invoke(
+        app,
+        [
+            "autotest",
+            "--rule",
+            str(fx / "demo_rule.json"),
+            "--module",
+            str(fx / "demo_target.py"),
+            "--function",
+            "apply_discount",
+            "--trusted-code",
+            "--generate-pytest",
+            str(out),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert out.exists()
+    text = out.read_text(encoding="utf-8")
+    assert "def test_generated_scenarios" in text
 
 
 def test_autotest_json_output_shape() -> None:
