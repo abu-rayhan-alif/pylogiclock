@@ -24,7 +24,7 @@ class RuleUsageSite:
     file: str
     line: int
     qualname: str
-    # ``None`` = decorator omitted ``conditions``; ``()`` = explicit empty list.
+    # ``None``: decorator omitted ``conditions``; ``()``: explicit empty list.
     conditions_declared: tuple[str, ...] | None = None
 
 
