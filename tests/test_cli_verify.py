@@ -14,6 +14,7 @@ _ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 def _plain(text: str) -> str:
     return _ANSI_ESCAPE.sub("", text).lower()
 
+
 z3 = pytest.importorskip("z3")
 
 
