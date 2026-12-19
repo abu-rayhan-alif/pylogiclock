@@ -13,7 +13,6 @@ All notable changes to this project are documented in this file.
 - `validate` static pass: decorator `conditions` vs function `if` tests (`DECORATOR_CONDITION_NOT_IN_AST`).
 - HTML report output for `validate` and `verify` (`--format html`).
 - Assert checks implied by `requires` (Z3 subset); multi-return `ensures` checks per path.
-- Planning doc: `docs/plan-phase2-verification.md`.
 
 - `scan` command with incremental cache, excludes, and worker support.
 - `scan --format text|json|sarif` for CI and code-scanning workflows.
