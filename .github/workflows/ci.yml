@@ -56,6 +56,19 @@ jobs:
       - name: Pytest
         run: pytest tests -q --tb=line --cov=logiclock --cov-fail-under=70
 
+      - name: Conflicts (exclude test fixtures)
+        if: matrix.python-version == '3.12'
+        run: |
+          logiclock --no-color conflicts --advanced --root . --exclude tests
+
+      - name: Verify withdraw contract
+        if: matrix.python-version == '3.12'
+        run: |
+          logiclock --no-color verify \
+            --trusted-code \
+            --module tests/fixtures/verification/withdraw.py \
+            --function withdraw
+
   install-smoke:
     runs-on: ubuntu-latest
     steps:

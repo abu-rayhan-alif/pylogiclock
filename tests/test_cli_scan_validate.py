@@ -123,7 +123,9 @@ def test_validate_reports_ok_for_matching_rule(tmp_path: Path) -> None:
                 '@logic_lock("checkout_discount", result="discount=10", '
                 'conditions=["user.is_premium"])',
                 "def f(user):",
-                "    return 'discount=10'",
+                "    if user.is_premium:",
+                "        return 'discount=10'",
+                "    return 'discount=0'",
                 "",
             ]
         ),
@@ -164,7 +166,10 @@ def test_validate_json_output_shape(tmp_path: Path) -> None:
         "from logiclock.decorators import logic_lock\n"
         "@logic_lock('checkout_discount', result='discount=10', "
         "conditions=['user.is_premium'])\n"
-        "def f(user):\n    return 'discount=10'\n",
+        "def f(user):\n"
+        "    if user.is_premium:\n"
+        "        return 'discount=10'\n"
+        "    return 'discount=0'\n",
         encoding="utf-8",
     )
     runner = CliRunner()

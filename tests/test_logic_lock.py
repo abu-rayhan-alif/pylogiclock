@@ -4,6 +4,7 @@ import functools
 
 import pytest
 
+from logiclock.core import clear_rule_usage_sites, iter_rule_usage_sites
 from logiclock.decorators import (
     LOGICLOCK_META_ATTR,
     get_rule_id,
@@ -90,6 +91,24 @@ def test_registry_snapshot() -> None:
     assert any(
         m.get("rule_id") == "premium_discount" for m in snap.values()
     )
+
+
+def test_omitted_conditions_recorded_as_none_not_empty_tuple() -> None:
+    clear_rule_usage_sites()
+
+    @logic_lock("rule_a")
+    def without_conditions() -> None:
+        return None
+
+    @logic_lock("rule_b", conditions=[])
+    def with_empty_conditions() -> None:
+        return None
+
+    _ = (without_conditions, with_empty_conditions)
+    sites = iter_rule_usage_sites()
+    by_rule = {s.rule_id: s for s in sites}
+    assert by_rule["rule_a"].conditions_declared is None
+    assert by_rule["rule_b"].conditions_declared == ()
 
 
 def test_get_rule_metadata_missing_raises() -> None:

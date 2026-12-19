@@ -145,6 +145,32 @@ def test_multi_file_overlapping_conditions_conflict_cites_both_paths() -> None:
     assert right_file.replace("\\", "/") in message.replace("\\", "/")
 
 
+def test_overlapping_detects_equivalent_condition_strings() -> None:
+    from logiclock.core.rule_usage import RuleUsageSite
+
+    sites = (
+        RuleUsageSite(
+            rule_id="equiv",
+            result_declared="a",
+            file="l.py",
+            line=1,
+            qualname="left",
+            conditions_declared=("balance > 100",),
+        ),
+        RuleUsageSite(
+            rule_id="equiv",
+            result_declared="b",
+            file="r.py",
+            line=2,
+            qualname="right",
+            conditions_declared=("100 < balance",),
+        ),
+    )
+    conflicts = detect_overlapping_predicate_conflicts(sites)
+    assert len(conflicts) == 1
+    assert conflicts[0].overlapping_conditions
+
+
 def test_overlapping_conflict_detector_guardrail() -> None:
     from logiclock.core.rule_usage import RuleUsageSite
 

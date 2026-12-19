@@ -38,11 +38,15 @@ Issues = "https://github.com/abu-rayhan-alif/pylogiclock/issues"
 logiclock = "logiclock.cli:app"
 
 [project.optional-dependencies]
+verification = [
+    "z3-solver>=4.12,<5",
+]
 dev = [
     "build>=1.2,<2",
     "flake8>=7.0,<8",
     "pip-tools>=7.4,<8",
     "pytest>=8.0,<9",
+    "z3-solver>=4.12,<5",
     "pytest-cov>=5.0,<6",
     "rich>=13.7,<14",
     "twine>=5.1,<6",

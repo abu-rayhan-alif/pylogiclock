@@ -6,6 +6,14 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- Formal verification foundation: `@logic_lock(requires=..., ensures=..., loop_invariants=...)`.
+- `logiclock verify` command with Z3-backed contract checks (`pip install pylogiclock[verification]`).
+- Verification outcomes: `proved`, `refuted`, `unknown`, `not_attempted` (never silent “verified”).
+- Static rule discovery for `logiclock conflicts --root` (no import required); `--exclude` for CI.
+- `validate` static pass: decorator `conditions` vs function `if` tests (`DECORATOR_CONDITION_NOT_IN_AST`).
+- HTML report output for `validate` and `verify` (`--format html`).
+- Assert checks implied by `requires` (Z3 subset); multi-return `ensures` checks per path.
+
 - `scan` command with incremental cache, excludes, and worker support.
 - `scan --format text|json|sarif` for CI and code-scanning workflows.
 - `validate` command with rule-vs-decorator checks and actionable findings.

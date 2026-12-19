@@ -10,7 +10,9 @@ _ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 
 def _cli_help_text(proc: subprocess.CompletedProcess[str]) -> str:
     """Normalize CLI help: merge streams, strip ANSI (Typer/Rich)."""
-    combined = (proc.stdout + proc.stderr).lower()
+    stdout = proc.stdout or ""
+    stderr = proc.stderr or ""
+    combined = (stdout + stderr).lower()
     plain = _ANSI_ESCAPE.sub("", combined)
     # Rare: non-ASCII hyphen in formatted help (e.g. unicode minus).
     return plain.replace("\u2011", "-").replace("\u2212", "-")
@@ -41,6 +43,8 @@ def test_cli_help_shows_app_and_commands() -> None:
         [_logiclock_exe(), "--help"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=30,
         cwd=Path(__file__).resolve().parent.parent,
     )
@@ -51,6 +55,7 @@ def test_cli_help_shows_app_and_commands() -> None:
     assert "autotest" in out
     assert "conflicts" in out
     assert "validate" in out
+    assert "verify" in out
     assert "report-sample" in out
     assert "no-color" in out.replace("_", "-")
     assert "--version" in out or "-V" in out

@@ -24,7 +24,8 @@ class RuleUsageSite:
     file: str
     line: int
     qualname: str
-    conditions_declared: tuple[str, ...] = ()
+    # ``None``: decorator omitted ``conditions``; ``()``: explicit empty list.
+    conditions_declared: tuple[str, ...] | None = None
 
 
 def clear_rule_usage_sites() -> None:
@@ -59,6 +60,8 @@ def record_rule_usage_from_callable(
             file=file,
             line=line,
             qualname=qualname,
-            conditions_declared=tuple(conditions or ()),
+            conditions_declared=(
+                None if conditions is None else tuple(conditions)
+            ),
         ),
     )

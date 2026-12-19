@@ -6,6 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from logiclock.core.condition_matcher import normalize_condition_expression
 from logiclock.core.rule_usage import RuleUsageSite, iter_rule_usage_sites
 
 __all__ = [
@@ -181,4 +182,11 @@ def format_overlapping_predicate_conflict(
 
 
 def _normalized_conditions(site: RuleUsageSite) -> set[str]:
-    return {c.strip().lower() for c in site.conditions_declared if c.strip()}
+    if not site.conditions_declared:
+        return set()
+    out: set[str] = set()
+    for c in site.conditions_declared:
+        text = c.strip()
+        if text:
+            out.add(normalize_condition_expression(text))
+    return out
