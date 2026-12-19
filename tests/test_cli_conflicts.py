@@ -1,5 +1,7 @@
 """CLI tests for conflict reporting command."""
 
+from pathlib import Path
+
 from typer.testing import CliRunner
 
 from logiclock.cli import app
@@ -7,15 +9,17 @@ from logiclock.core import clear_rule_usage_sites
 from logiclock.decorators import logic_lock
 
 
-def test_conflicts_command_reports_none_when_empty() -> None:
+def test_conflicts_command_reports_none_when_empty(tmp_path: Path) -> None:
     clear_rule_usage_sites()
     runner = CliRunner()
-    result = runner.invoke(app, ["conflicts"])
+    result = runner.invoke(app, ["conflicts", "--root", str(tmp_path)])
     assert result.exit_code == 0, result.output
     assert "none detected" in result.stdout
 
 
-def test_conflicts_command_reports_declared_result_conflict() -> None:
+def test_conflicts_command_reports_declared_result_conflict(
+    tmp_path: Path,
+) -> None:
     clear_rule_usage_sites()
 
     @logic_lock("r_checkout", result="allow")
@@ -28,14 +32,19 @@ def test_conflicts_command_reports_declared_result_conflict() -> None:
 
     _ = (a, b)
     runner = CliRunner()
-    result = runner.invoke(app, ["conflicts"])
+    result = runner.invoke(
+        app,
+        ["conflicts", "--root", str(tmp_path)],
+    )
     assert result.exit_code == 1, result.output
     assert "conflicting declared results" in result.stdout
     assert "allow" in result.stdout
     assert "block" in result.stdout
 
 
-def test_conflicts_command_reports_advanced_overlap_conflict() -> None:
+def test_conflicts_command_reports_advanced_overlap_conflict(
+    tmp_path: Path,
+) -> None:
     clear_rule_usage_sites()
 
     @logic_lock(
@@ -56,7 +65,10 @@ def test_conflicts_command_reports_advanced_overlap_conflict() -> None:
 
     _ = (checkout, payout)
     runner = CliRunner()
-    result = runner.invoke(app, ["conflicts", "--advanced"])
+    result = runner.invoke(
+        app,
+        ["conflicts", "--advanced", "--root", str(tmp_path)],
+    )
     assert result.exit_code == 1, result.output
     assert "overlapping predicates" in result.stdout
     assert "user.is_verified" in result.stdout

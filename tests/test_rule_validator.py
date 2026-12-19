@@ -134,6 +134,11 @@ def test_aligned_spec_with_normalized_conditions_no_findings() -> None:
     assert validate_implementation_vs_schema(rule, impl) == []
 
 
+def test_implementation_spec_omitted_conditions_key() -> None:
+    spec = implementation_spec_from_metadata({"rule_id": "x"})
+    assert spec.conditions_declared is None
+
+
 def test_implementation_spec_from_decorator_metadata() -> None:
     @logic_lock(
         "premium_discount",

@@ -52,8 +52,9 @@ pytest -q tests/test_ast_parser.py tests/test_graph_export.py tests/test_scanner
 | Command | Purpose | Exit code behavior |
 |---|---|---|
 | `logiclock scan [root]` | Scan Python files and print summary (incremental cache aware). | `0` on completion |
-| `logiclock validate --format text|json|sarif` | Validate rule files vs decorator metadata. | `1` when errors found |
-| `logiclock conflicts` | Detect declared result conflicts. | `1` when conflicts found |
+| `logiclock validate --format text\|json\|sarif\|html` | Rule JSON vs decorator metadata (+ static AST conditions). | `1` when errors found |
+| `logiclock verify --module … --function … --trusted-code` | Check `requires` / `ensures` contracts (optional Z3 extra). | `1` when refuted |
+| `logiclock conflicts --root .` | Detect conflicts (static discovery + registry). | `1` when conflicts found |
 | `logiclock conflicts --advanced` | Include overlapping predicate conflicts. | `1` when conflicts found |
 | `logiclock autotest --format text|json ...` | Execute generated scenarios for pure functions. | `1` when scenario failures exist |
 | `logiclock graph <module.py>` | Export visual flow as Mermaid or DOT. | `0` on success |
@@ -150,6 +151,21 @@ Limitations:
 - Django ORM-bound code may be marked unsafe; prefer generated pytest mode
 - use `--allow-unsafe` only when you understand side effects
 - `validate` and `autotest` require `--trusted-code` before importing/executing target modules
+
+---
+
+## Contract verification (requires / ensures)
+
+```bash
+pip install "pylogiclock[verification]"
+logiclock verify \
+  --module tests/fixtures/verification/withdraw.py \
+  --function withdraw \
+  --trusted-code \
+  --format html
+```
+
+Optional decorator fields: `requires`, `ensures`, `loop_invariants` (loop checking is planned; reported as `not_attempted` until implemented).
 
 ---
 

@@ -34,6 +34,22 @@ from logiclock.core import (
     generate_pytest_from_rule,
     iter_rule_usage_sites,
 )
+from logiclock.core.contract_verify import verify_callable_contracts
+from logiclock.core.static_analysis import findings_decorator_conditions_vs_ast
+from logiclock.core.rule_discovery import collect_rule_usage_sites
+from logiclock.core.assertion_verify import findings_for_assertions
+from logiclock.core.loop_invariants import findings_for_loop_invariants
+from logiclock.core.symbolic_execution import symbolic_execution_findings
+from logiclock.core.verification_model import (
+    VerificationOutcome,
+    has_refuted,
+    sort_findings,
+)
+from logiclock.reporting.html import (
+    format_validate_findings_html,
+    format_verify_findings_html,
+)
+from logiclock.decorators import get_rule_metadata
 from logiclock.reporting import exit_code_for_report, format_report_plain
 from logiclock.reporting.demo import build_sample_report
 from logiclock.reporting.terminal import format_report_terminal
@@ -243,7 +259,7 @@ def validate(
     format: str = typer.Option(
         "text",
         "--format",
-        help="Validate output format: text, json, or sarif.",
+        help="Validate output format: text, json, sarif, or html.",
     ),
 ) -> None:
     """Validate declared decorator metadata against rule JSON schemas."""
@@ -332,16 +348,23 @@ def validate(
                 }
             )
             continue
+        conds: list[str] | None
+        if site.conditions_declared is None:
+            conds = None
+        else:
+            conds = list(site.conditions_declared)
         impl = ImplementationSpec(
             rule_id=site.rule_id,
             result_declared=site.result_declared,
-            conditions_declared=list(site.conditions_declared),
+            conditions_declared=conds,
         )
         findings = validate_implementation_vs_schema(
             rule,
             impl,
             policy=ValidationPolicy(),
         )
+        static_findings = findings_decorator_conditions_vs_ast(site)
+        findings = [*findings, *static_findings]
         all_findings.extend(findings)
         for f in findings:
             findings_text.append(
@@ -383,6 +406,13 @@ def validate(
             typer.echo(json.dumps({"findings": []}, indent=2))
         elif out_fmt == "sarif":
             typer.echo(json.dumps(_validate_sarif(findings_payload), indent=2))
+        elif out_fmt == "html":
+            typer.echo(
+                format_validate_findings_html(
+                    title="logiclock validate",
+                    findings=[],
+                )
+            )
         else:
             typer.echo("validate: OK (no findings)")
         return
@@ -390,16 +420,35 @@ def validate(
         typer.echo(json.dumps({"findings": findings_payload}, indent=2))
     elif out_fmt == "sarif":
         typer.echo(json.dumps(_validate_sarif(findings_payload), indent=2))
+    elif out_fmt == "html":
+        typer.echo(
+            format_validate_findings_html(
+                title="logiclock validate",
+                findings=findings_payload,
+            )
+        )
     elif out_fmt == "text":
         typer.echo("\n".join(findings_text))
     else:
-        raise typer.BadParameter("format must be one of: text, json, sarif")
+        raise typer.BadParameter(
+            "format must be one of: text, json, sarif, html"
+        )
     if has_error:
         raise typer.Exit(code=1)
 
 
 @app.command()
 def conflicts(
+    root: str = typer.Option(
+        ".",
+        "--root",
+        help="Repository root for static @logic_lock discovery.",
+    ),
+    exclude: list[str] = typer.Option(
+        [],
+        "--exclude",
+        help="Directory name to exclude from discovery (repeatable).",
+    ),
     advanced: bool = typer.Option(
         False,
         "--advanced",
@@ -412,10 +461,16 @@ def conflicts(
         help="Pairwise comparison guardrail for advanced conflicts.",
     ),
 ) -> None:
-    """Print detected rule conflicts from current registered usage sites."""
-    declared = detect_declared_result_conflicts()
+    """Print rule conflicts from static discovery and in-process registry."""
+    cfg = load_logiclock_config(root)
+    excludes = tuple(
+        dict.fromkeys((*DEFAULT_EXCLUDES, *cfg.excludes, *exclude))
+    )
+    sites = collect_rule_usage_sites(root=root, excludes=excludes)
+    declared = detect_declared_result_conflicts(sites)
     advanced_items = (
         detect_overlapping_predicate_conflicts(
+            sites,
             max_pair_checks=max_pair_checks,
         )
         if advanced
@@ -638,6 +693,158 @@ def autotest(
     else:
         raise typer.BadParameter("format must be one of: text, json")
     if report.failed > 0:
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def verify(
+    module: str = typer.Option(
+        ...,
+        "--module",
+        help="Target Python module file.",
+    ),
+    function: str = typer.Option(
+        ...,
+        "--function",
+        help="Target function name inside module.",
+    ),
+    trusted_code: bool = typer.Option(
+        False,
+        "--trusted-code",
+        help="Confirm that importing target module code is trusted.",
+    ),
+    format: str = typer.Option(
+        "text",
+        "--format",
+        help="Verify output format: text, json, or html.",
+    ),
+) -> None:
+    """Check ``requires`` / ``ensures`` on a ``@logic_lock`` function."""
+    if not trusted_code:
+        raise typer.BadParameter(
+            "verify imports target module code.",
+            param_hint=(
+                "pass --trusted-code if you trust the target module"
+            ),
+        )
+    path = Path(module)
+    if not path.exists():
+        raise typer.BadParameter(
+            f"module path does not exist: {path}",
+            param_hint="--module",
+        )
+    spec = importlib.util.spec_from_file_location(
+        "logiclock_verify_target",
+        path,
+    )
+    if spec is None or spec.loader is None:
+        raise typer.BadParameter(
+            f"failed loading module: {path}",
+            param_hint="--module",
+        )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    if not hasattr(mod, function):
+        raise typer.BadParameter(
+            f"function not found: {function}",
+            param_hint="--function",
+        )
+    fn = getattr(mod, function)
+    try:
+        meta = get_rule_metadata(fn)
+    except LookupError as exc:
+        raise typer.BadParameter(
+            "target is not decorated with @logic_lock",
+            param_hint="--function",
+        ) from exc
+    requires = meta.get("requires")
+    ensures = meta.get("ensures")
+    loop_inv_raw = meta.get("loop_invariants")
+    req_list = (
+        [str(x) for x in requires]
+        if isinstance(requires, list)
+        else None
+    )
+    ens_list = (
+        [str(x) for x in ensures]
+        if isinstance(ensures, list)
+        else None
+    )
+    loop_list = (
+        [str(x) for x in loop_inv_raw]
+        if isinstance(loop_inv_raw, list)
+        else None
+    )
+    assert_findings = findings_for_assertions(fn, requires=req_list)
+    if not req_list and not ens_list and not loop_list and not assert_findings:
+        raise typer.BadParameter(
+            "no requires/ensures/loop_invariants/assert to verify",
+            param_hint="--function",
+        )
+    contract_findings = verify_callable_contracts(
+        fn,
+        requires=req_list,
+        ensures=ens_list,
+    )
+    extra: list = [
+        *findings_for_loop_invariants(loop_list),
+        *assert_findings,
+    ]
+    if req_list or ens_list:
+        extra.extend(symbolic_execution_findings(fn))
+    findings = sort_findings(tuple([*contract_findings, *extra]))
+    out_fmt = format.strip().lower()
+    if out_fmt == "json":
+        payload = {
+            "function": function,
+            "module": str(path),
+            "findings": [
+                {
+                    "property_id": f.property_id,
+                    "channel": f.channel.value,
+                    "outcome": f.outcome.value,
+                    "message": f.message,
+                    "expression": f.expression,
+                    "counterexample": dict(f.counterexample)
+                    if f.counterexample
+                    else None,
+                }
+                for f in findings
+            ],
+        }
+        typer.echo(json.dumps(payload, indent=2))
+    elif out_fmt == "text":
+        lines = [f"verify: {function}@{path}"]
+        for f in findings:
+            lines.append(
+                f"  [{f.channel.value}] {f.property_id} "
+                f"{f.outcome.value}: {f.message}"
+            )
+            if f.expression:
+                lines.append(f"    expr: {f.expression}")
+            if f.counterexample:
+                ce = ", ".join(f"{k}={v}" for k, v in f.counterexample)
+                lines.append(f"    counterexample: {ce}")
+        proved_only = all(
+            x.outcome == VerificationOutcome.PROVED for x in findings
+        )
+        if proved_only and findings:
+            lines.append(
+                "  note: listed properties proved; "
+                "not_attempted items are not verified."
+            )
+        typer.echo("\n".join(lines))
+    elif out_fmt == "html":
+        typer.echo(
+            format_verify_findings_html(
+                module=str(path),
+                function=function,
+                findings=findings,
+            )
+        )
+    else:
+        raise typer.BadParameter("format must be one of: text, json, html")
+    if has_refuted(findings):
         raise typer.Exit(code=1)
 
 

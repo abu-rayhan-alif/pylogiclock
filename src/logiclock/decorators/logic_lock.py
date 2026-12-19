@@ -32,6 +32,9 @@ def _merge_meta(
     version: int | None,
     result: str | None,
     conditions: list[str] | None,
+    requires: list[str] | None,
+    ensures: list[str] | None,
+    loop_invariants: list[str] | None,
 ) -> dict[str, Any]:
     meta: dict[str, Any] = {"rule_id": rule_id}
     if version is not None:
@@ -40,6 +43,12 @@ def _merge_meta(
         meta["result"] = result
     if conditions is not None:
         meta["conditions"] = list(conditions)
+    if requires is not None:
+        meta["requires"] = list(requires)
+    if ensures is not None:
+        meta["ensures"] = list(ensures)
+    if loop_invariants is not None:
+        meta["loop_invariants"] = list(loop_invariants)
     return meta
 
 
@@ -50,6 +59,9 @@ def logic_lock(
     version: int | None = None,
     result: str | None = None,
     conditions: list[str] | None = None,
+    requires: list[str] | None = None,
+    ensures: list[str] | None = None,
+    loop_invariants: list[str] | None = None,
 ) -> Callable[[F], F]:
     """
     Decorator: attach rule id (and optional ``version``) for tooling / runtime.
@@ -81,7 +93,15 @@ def logic_lock(
             "(e.g. @logic_lock('my_rule') or @logic_lock(rule='my_rule')).",
         )
 
-    meta = _merge_meta(rule_id, version, result, conditions)
+    meta = _merge_meta(
+        rule_id,
+        version,
+        result,
+        conditions,
+        requires,
+        ensures,
+        loop_invariants,
+    )
 
     def decorator(fn: F) -> F:
         record_rule_usage_from_callable(fn, rule_id, result, conditions)
